@@ -69,10 +69,12 @@ async function scan(cb){
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return photoScan(cb);
 const o=document.createElement('div');o.className='ov';document.body.append(o);
 const fail=m=>{o.innerHTML=`<div style="padding:24px;color:#fff;margin:auto;text-align:center;width:100%"><p>${m}</p><button class="b big g" id=ph>📷 Take a photo of the barcode</button><button class="b big" id=cl>Close</button></div>`;o.querySelector('#ph').onclick=()=>{o.remove();photoScan(cb)};o.querySelector('#cl').onclick=()=>o.remove()};
-let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){return fail('The live camera is blocked here ('+e.name+').')}
+let st;try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}})}catch(e){return fail('The live camera is blocked here ('+e.name+').')}
+const tr=st.getVideoTracks()[0],cp=(tr.getCapabilities&&tr.getCapabilities())||{},fm=cp.focusMode||[];
+const foc=async m=>{try{await tr.applyConstraints({advanced:[{focusMode:m}]})}catch(e){}};if(fm.includes('continuous'))foc('continuous');
 const det='BarcodeDetector' in window?new BarcodeDetector():null,zx=window.ZXing?new ZXing.BrowserMultiFormatReader():null;
 if(!det&&!zx){st.getTracks().forEach(t=>t.stop());return fail('This phone cannot read barcodes live.')}
-o.innerHTML='<video playsinline muted></video><button class="b big">Cancel</button>';const v=o.firstChild;v.srcObject=st;try{await v.play()}catch(e){}let on=1;
+o.innerHTML='<div style="color:#fff;text-align:center;padding:10px">Hold the phone about 15–20 cm from the barcode.<br>Tap the screen to focus.</div><video playsinline muted></video><button class="b big">Cancel</button>';const v=o.querySelector('video');v.onclick=async()=>{if(fm.includes('single-shot')){await foc('single-shot');setTimeout(()=>fm.includes('continuous')&&foc('continuous'),1200)}};v.srcObject=st;try{await v.play()}catch(e){}let on=1;
 const stop=()=>{on=0;st.getTracks().forEach(t=>t.stop());o.remove()};o.lastChild.onclick=stop;const cv=document.createElement('canvas');
 while(on){try{let c;if(det){const r=await det.detect(v);c=r[0]&&r[0].rawValue}else{cv.width=v.videoWidth;cv.height=v.videoHeight;cv.getContext('2d').drawImage(v,0,0);c=(await zx.decodeFromImageUrl(cv.toDataURL('image/jpeg',.7))).getText()}if(c){stop();navigator.vibrate&&navigator.vibrate(80);cb(c);return}}catch(e){}await new Promise(r=>setTimeout(r,300))}}
 async function scanOld(cb){
